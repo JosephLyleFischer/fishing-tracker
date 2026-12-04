@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fishing Tracker</title>
+<meta name="theme-color" content="#141414">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fishing">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* Fishing Tracker: standalone version. Same look as Lure Lab: grey graph grid, black ink, blaze-orange accent, Barlow Semi Condensed.
+   Data lives in this browser and syncs to a JSON file in your own private GitHub repository. */
+:root{--bg:#e4e4e2;--grid:#d1d1ce;--panel:#f6f6f4;--ink:#141414;--mute:#5f5f62;--line:#c9c9c6;--acc:#ff6a13;--acc-ink:#141414;--warn:#c4302b;--ok:#2f7d3a;
+color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#121212;--grid:#1f1f1f;--panel:#1b1b1b;--ink:#ededeb;--mute:#9c9c9c;--line:#323232;--warn:#ff7b6e;--ok:#7cc987;color-scheme:dark}}
+*,*::before,*::after{box-sizing:inherit;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.45 "Barlow Semi Condensed",system-ui,sans-serif;overflow-x:clip;
+background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+.wrap{max-width:1100px;margin:0 auto;padding:18px max(4vw,14px) 40px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;margin-bottom:16px}
+h1{margin:0;font-size:34px;font-weight:600;letter-spacing:.01em;line-height:1.05}
+h1::after{content:"";display:inline-block;width:10px;height:10px;margin-left:6px;border-radius:50%;background:var(--acc);vertical-align:.35em}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;order:3;flex:1 0 100%}
+#tabs a{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);text-decoration:none;color:var(--ink);min-height:40px;display:inline-flex;align-items:center;white-space:nowrap}
+#tabs a:hover{border-color:var(--ink)}
+#tabs a.on{background:var(--ink);color:var(--panel);border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc)}
+#sync{color:var(--mute);font-size:14px;background:none;border:0;cursor:pointer;padding:6px 0}
+#sync.bad{color:var(--warn)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar h2{margin:0 auto 0 0}
+h2{margin:0 0 8px;font-size:24px;font-weight:600;line-height:1.1}
+h3{margin:18px 0 6px;font-size:17px;font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.btn{padding:8px 16px;border:0;border-radius:6px;background:var(--acc);color:var(--acc-ink);font-weight:600;cursor:pointer;min-height:40px;text-decoration:none;display:inline-flex;align-items:center}
+.sm{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:transparent;cursor:pointer;min-height:38px;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.sm:hover{border-color:var(--ink)}.sm.del{color:var(--warn)}.sm.del.sure{background:var(--warn);color:#fff;border-color:var(--warn)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.card:hover{border-color:var(--ink)}
+.card b{font-size:19px;font-weight:600}
+.mute{color:var(--mute)}.small{font-size:14px}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font-size:14px;font-weight:600;white-space:nowrap}
+.tag.old{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.empty{padding:34px 18px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:10px;background:var(--panel)}
+.empty .btn{margin-top:10px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:4px 12px;margin:0}
+dt{color:var(--mute)}dd{margin:0}
+.lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:6px}
+.line{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+.line .k{font-weight:600;font-size:17px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.line .big{font-size:26px;font-weight:600;line-height:1.1;margin:4px 0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.stat .n{font-size:28px;font-weight:600;line-height:1.1;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:400;font-size:14px}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
+select.f{padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:38px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{padding:3px 10px;border:1px solid var(--line);border-radius:999px}
+.split{display:grid;grid-template-columns:240px minmax(0,1fr);gap:14px;align-items:start}
+.wl{display:flex;flex-direction:column;gap:6px}
+.wl button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+.wl button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+ul.rules{margin:6px 0;padding-left:20px}ul.rules li{margin:3px 0}
+a.link{color:var(--ink)}
+.lmap{height:min(62vh,520px);border:1px solid var(--line);border-radius:8px;margin:6px 0;background:var(--bg)}
+.fmap{height:300px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.leaflet-container{font:inherit}
+.fr.full{grid-template-columns:1fr}
+.steps{margin:6px 0 0;padding-left:22px}.steps li{margin:6px 0}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+.ok{color:var(--ok)}.bad{color:var(--warn)}
+#ov{position:fixed;inset:0;background:rgba(10,10,10,.5);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:2000}
+#ov[hidden]{display:none}
+#ov form{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;width:min(560px,100%)}
+.fr{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:7px 0}
+.fr label{color:var(--mute)}
+.fr input:not([type=checkbox]),.fr select,.fr textarea{width:100%;padding:7px 9px;background:var(--bg);border:1px solid var(--line);border-radius:6px;font-size:16px;min-height:40px}
+.fr textarea{min-height:84px;resize:vertical}
+.fr input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.acts .del{margin-right:auto}
+@media (max-width:700px){.split{grid-template-columns:1fr}h1{font-size:30px}.fr{grid-template-columns:1fr;gap:3px}dl{grid-template-columns:110px 1fr}}
+@media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Fishing Tracker</h1>
+    <nav id="tabs"><a href="#rods" data-t="rods">Rods &amp; reels</a><a href="#tackle" data-t="tackle">Tackle box</a><a href="#catches" data-t="catches">Fish tracker</a><a href="#regs" data-t="regs">Lakes &amp; regs</a><a href="#sync" data-t="sync">Sync</a></nav>
+    <button id="sync" title="Sync now">Saved on this device</button></header>
+  <main id="view"></main>
+</div>
+<div id="ov" hidden></div>
+<input type="file" id="importfile" accept="application/json,.json" hidden>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const nowTime=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const parseD=s=>{const [y,m,d]=(s||'').split('-').map(Number);return y?new Date(y,m-1,d):null};
+const fmtD=s=>{const d=parseD(s);return d?d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'—'};
+const ageDays=s=>{const d=parseD(s);return d?Math.floor((parseD(today())-d)/864e5):null};
+const ageTxt=n=>n==null?'':n<1?'today':n<60?n+' days':n<730?Math.round(n/30.4)+' months':(n/365).toFixed(1)+' years';
+const uid8=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const LINE=['Braid','Fluorocarbon','Monofilament','Copolymer','Fused','Wire'];
+const LURE=['Crankbait','Jerkbait','Spinnerbait','Chatterbait','Jig','Soft plastic','Swimbait','Topwater','Spoon','Inline spinner','Blade bait','Fly','Other'];
+const KEYS=['rods','lures','catches','waters'];
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let S={rods:[],lures:[],catches:[],waters:[],dead:{}};
+let tab='rods',selRod=null,selWater=null,fSpecies='',fWater='',lakeMap=null,mapState={},formMaps=[];
+
+// ---------- local data + merge ----------
+function norm(d){const o={dead:{}};KEYS.forEach(k=>o[k]=Array.isArray(d&&d[k])?d[k].filter(x=>x&&x.id):[]);if(d&&d.dead&&typeof d.dead==='object')o.dead={...d.dead};return o}
+function merge(a,b){const out={dead:{...a.dead}};
+  for(const [id,t] of Object.entries(b.dead||{}))out.dead[id]=Math.max(out.dead[id]||0,+t||0);
+  KEYS.forEach(k=>{const m=new Map();[...a[k],...b[k]].forEach(x=>{const p=m.get(x.id);if(!p||(x.u||0)>(p.u||0))m.set(x.id,x)});
+    out[k]=[...m.values()].filter(x=>!(out.dead[x.id]>=(x.u||0))).sort((p,q)=>p.id<q.id?-1:1)});
+  return out}
+const canon=d=>JSON.stringify(merge(norm(d),norm({})));
+try{S=norm(JSON.parse(ls.get('ft-data')||'{}'))}catch(e){}
+const persist=()=>ls.set('ft-data',JSON.stringify(S));
+function put(k,item){item={...item,u:Date.now()};const i=S[k].findIndex(x=>x.id===item.id);i<0?S[k].push(item):S[k][i]=item;persist();render();queueSync();return item}
+function drop(k,id){S[k]=S[k].filter(x=>x.id!==id);S.dead[id]=Date.now();persist();render();queueSync()}
+
+// ---------- GitHub sync ----------
+let cfg={};try{cfg=JSON.parse(ls.get('ft-github')||'{}')}catch(e){}
+const connected=()=>!!(cfg.owner&&cfg.repo&&cfg.token);
+const b64e=s=>{const b=new TextEncoder().encode(s);let t='';for(let i=0;i<b.length;i+=0x8000)t+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(t)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const ghUrl=p=>'https://api.github.com/repos/'+encodeURIComponent(cfg.owner)+'/'+encodeURIComponent(cfg.repo)+p;
+const gh=(p,opt={})=>fetch(ghUrl(p),{...opt,cache:'no-store',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+const filePath=()=>'/contents/'+(cfg.path||'fishing-tracker.json').split('/').map(encodeURIComponent).join('/');
+const setSync=(t,bad)=>{const b=$('sync');b.textContent=t;b.classList.toggle('bad',!!bad)};
+const ghErr=s=>s===401?'GitHub rejected the token. Check it on the Sync tab.':s===403?'The token can’t write to that repository. Give it Contents: Read and write.':s===404?'Repository not found. Check the owner and name on the Sync tab.':'GitHub sync failed ('+s+'). Will retry.';
+let syncing=false,again=false,timer=null,lastSync=0;
+const queueSync=()=>{if(!connected()){setSync('Saved on this device');return}setSync('Saving…');clearTimeout(timer);timer=setTimeout(sync,1200)};
+async function sync(){
+  if(!connected())return;if(syncing){again=true;return}syncing=true;setSync('Syncing…');
+  try{
+    for(let attempt=0;attempt<4;attempt++){
+      const r=await gh(filePath());let remote=norm({}),sha;
+      if(r.status===200){const j=await r.json();sha=j.sha;let txt=j.content?b64d(j.content):'';
+        if(!txt&&sha){const b=await gh('/git/blobs/'+sha);if(!b.ok)throw b.status;txt=b64d((await b.json()).content)}
+        remote=norm(JSON.parse(txt||'{}'))}
+      else if(r.status!==404)throw r.status;
+      const m=merge(S,remote),changedLocal=canon(m)!==canon(S);
+      if(changedLocal){S=m;persist();render()}
+      if(canon(m)===canon(remote)&&r.status===200)break;
+      const body={message:'Fishing Tracker update '+new Date().toLocaleString(),content:b64e(JSON.stringify(m,null,1))};if(sha)body.sha=sha;
+      const w=await gh(filePath(),{method:'PUT',body:JSON.stringify(body)});
+      if(w.ok)break;if(w.status===409||w.status===422)continue;throw w.status;
+    }
+    lastSync=Date.now();setSync('Synced '+nowTime());
+  }catch(e){setSync(typeof e==='number'?ghErr(e):navigator.onLine===false?'Offline. Saved on this device; will sync later.':'Could not reach GitHub. Will retry.',true)}
+  finally{syncing=false;if(again){again=false;sync()}}
+}
+$('sync').onclick=()=>connected()?sync():(location.hash='sync');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastSync>30000)sync()});
+window.addEventListener('online',()=>sync());
+setInterval(()=>{if(!document.hidden&&connected())sync()},120000);
+
+// ---------- maps ----------
+const HASL=()=>!!window.L;
+const TILES={Satellite:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}],
+  Map:['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}]};
+const PIN={radius:8,color:'#141414',weight:2,fillColor:'#ff6a13',fillOpacity:1,bubblingMouseEvents:false};
+const US=[39.8,-98.6];
+const hasPin=c=>typeof c.lat==='number'&&typeof c.lng==='number';
+const fix=n=>+(+n).toFixed(6);
+function mkMap(el,c,z){const m=L.map(el,{tap:true});const layers={};for(const k in TILES)layers[k]=L.tileLayer(...TILES[k]);
+  (layers[ls.get('ft-layer')]||layers.Satellite).addTo(m);L.control.layers(layers,null,{position:'topright'}).addTo(m);
+  m.on('baselayerchange',e=>ls.set('ft-layer',e.name));m.setView(c,z);setTimeout(()=>m.invalidateSize(),60);return m}
+function locate(ok,msg){
+  if(!navigator.geolocation){msg('Location isn’t available in this browser.');return}
+  msg('Finding you…');
+  navigator.geolocation.getCurrentPosition(p=>{msg('');ok(p.coords.latitude,p.coords.longitude,p.coords.accuracy)},
+    e=>msg(e.code===1?'Location is blocked. Allow it for this site in your browser or phone settings.':'Couldn’t get your location. Try again outdoors.'),{enableHighAccuracy:true,timeout:15000,maximumAge:30000})}
+const dist=(a,b,c,d)=>{const R=6371,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const nearestWater=(lat,lng)=>S.waters.filter(w=>typeof w.lat==='number').map(w=>[dist(lat,lng,w.lat,w.lng),w]).sort((a,b)=>a[0]-b[0]).find(x=>x[0]<8)?.[1];
+async function geocode(w){
+  const q=[w.name,w.region].filter(Boolean).join(', ');setSync('Finding '+w.name+' on the map…');
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q));const j=await r.json();
+    if(j[0]){const cur=S.waters.find(x=>x.id===w.id)||w;mapState={};put('waters',{...cur,lat:fix(j[0].lat),lng:fix(j[0].lon),zoom:14});setSync(connected()?'Saving…':'Saved on this device')}
+    else setSync('Couldn’t find '+w.name+'. Pan the map to it and tap Save this view.',true)}
+  catch(e){setSync('Map search failed. Check your connection.',true)}
+}
+
+// ---------- generic form ----------
+function closeForm(){formMaps.forEach(m=>m.remove());formMaps=[];const ov=$('ov');ov.hidden=true;ov.innerHTML=''}
+function openForm(title,fields,vals,onSave,onDelete){
+  const ov=$('ov');vals=vals||{};
+  const row=f=>{
+    if(f.h)return '<h3>'+esc(f.h)+'</h3>';
+    if(f.t==='map')return '<div class="fr full"><label>'+esc(f.l)+'</label><div id="x_'+f.k+'"></div></div>';
+    const id='x_'+f.k,v=vals[f.k]??f.d??'';let inp;
+    if(f.t==='select')inp='<select id="'+id+'">'+f.opts.map(o=>{const [val,lab]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(val)+'"'+(String(val)===String(v)?' selected':'')+'>'+esc(lab)+'</option>'}).join('')+'</select>';
+    else if(f.t==='area')inp='<textarea id="'+id+'" placeholder="'+esc(f.ph||'')+'">'+esc(v)+'</textarea>';
+    else if(f.t==='check')inp='<input type="checkbox" id="'+id+'"'+(v?' checked':'')+'>';
+    else inp='<input id="'+id+'" type="'+(f.t||'text')+'"'+(f.t==='number'?' inputmode="decimal" step="'+(f.step||'any')+'" min="0"':'')+(f.list?' list="dl_'+f.k+'"':'')+' value="'+esc(v)+'" placeholder="'+esc(f.ph||'')+'"'+(f.t==='password'?' autocomplete="off"':'')+'>'+(f.list?'<datalist id="dl_'+f.k+'">'+f.list.map(o=>'<option value="'+esc(o)+'">').join('')+'</datalist>':'');
+    return '<div class="fr" data-k="'+f.k+'"><label for="'+id+'">'+esc(f.l)+'</label>'+inp+'</div>';
+  };
+  ov.innerHTML='<form novalidate><h2>'+esc(title)+'</h2>'+fields.map(row).join('')+'<div class="acts">'+(onDelete?'<button type="button" class="sm del" id="fdel">Delete</button>':'')+'<button type="button" class="sm" id="fcan">Cancel</button><button class="btn">Save</button></div></form>';
+  ov.hidden=false;ov.scrollTop=0;
+  const form=ov.querySelector('form');
+  const toggles=()=>fields.forEach(f=>{if(f.when){const r=form.querySelector('[data-k="'+f.k+'"]');if(r)r.hidden=!$('x_'+f.when).checked}});
+  form.addEventListener('change',toggles);toggles();
+  const pins={};fields.filter(f=>f.t==='map').forEach(f=>{pins[f.k]={lat:hasPin(vals)?vals.lat:null,lng:hasPin(vals)?vals.lng:null};pinPicker($('x_'+f.k),$('x_'+f.water),pins[f.k])});
+  $('fcan').onclick=closeForm;
+  ov.onclick=e=>{if(e.target===ov)closeForm()};
+  ov.onkeydown=e=>{if(e.key==='Escape')closeForm()};
+  if(onDelete){const b=$('fdel');b.onclick=()=>{if(b.classList.contains('sure')){closeForm();onDelete()}else{b.classList.add('sure');b.textContent='Tap again to delete'}}}
+  form.onsubmit=e=>{e.preventDefault();const out={...vals};
+    for(const f of fields){if(f.h)continue;if(f.t==='map'){out.lat=pins[f.k].lat;out.lng=pins[f.k].lng;continue}const el=$('x_'+f.k);
+      if(f.req&&!el.value.trim()){el.focus();el.style.borderColor='var(--warn)';return}
+      out[f.k]=f.t==='check'?el.checked:f.t==='number'?(el.value===''?'':+el.value):el.value.trim()}
+    closeForm();onSave(out)};
+}
+function pinPicker(box,ws,pt){
+  box.innerHTML='<div class="fmap"></div><div class="bar" style="margin:6px 0 0"><button type="button" class="btn" data-gps>Use my location</button><button type="button" class="sm" data-clr>Clear pin</button><span class="small mute" data-msg></span></div>';
+  const msgEl=box.querySelector('[data-msg]'),msg=t=>msgEl.textContent=t;
+  if(!HASL()){box.querySelector('.fmap').outerHTML='<p class="mute">The map needs an internet connection. You can still save the catch.</p>';}
+  const water=()=>S.waters.find(x=>x.id===ws.value);
+  let m=null,mk=null;
+  const show=()=>{if(m){mk&&mk.remove();mk=pt.lat!=null?L.circleMarker([pt.lat,pt.lng],{...PIN,radius:10}).addTo(m):null}
+    msg(pt.lat!=null?'Pinned. Tap the map to move it.':'Tap the map where you caught it, or use your location.')};
+  if(HASL()){const w=water();
+    m=mkMap(box.querySelector('.fmap'),pt.lat!=null?[pt.lat,pt.lng]:w&&typeof w.lat==='number'?[w.lat,w.lng]:US,pt.lat!=null?16:w&&typeof w.lat==='number'?(w.zoom||14):4);formMaps.push(m);
+    m.on('click',e=>{pt.lat=fix(e.latlng.lat);pt.lng=fix(e.latlng.lng);show()});
+    ws.addEventListener('change',()=>{const w=water();if(pt.lat==null&&w&&typeof w.lat==='number')m.setView([w.lat,w.lng],w.zoom||14)})}
+  box.querySelector('[data-gps]').onclick=()=>locate((la,ln,acc)=>{pt.lat=fix(la);pt.lng=fix(ln);
+    if(!ws.value){const n=nearestWater(la,ln);if(n)ws.value=n.id}
+    m&&m.setView([la,ln],Math.max(m.getZoom(),16));show();msg('Pinned at your location (±'+Math.round(acc)+' m).')},msg);
+  box.querySelector('[data-clr]').onclick=()=>{pt.lat=pt.lng=null;show()};
+  show();
+}
+
+// ---------- rods ----------
+const ROD_F=()=>[
+  {h:'Combo'},{k:'name',l:'Nickname',req:true,ph:'e.g. Drop-shot spinning'},
+  {k:'rod',l:'Rod',ph:'Brand and model'},{k:'length',l:'Length',ph:'7 ft 1 in'},
+  {k:'power',l:'Power',t:'select',opts:['','Ultralight','Light','Medium light','Medium','Medium heavy','Heavy','Extra heavy']},
+  {k:'action',l:'Action',t:'select',opts:['','Slow','Moderate','Moderate fast','Fast','Extra fast']},
+  {k:'lureMin',l:'Lure min (oz)',ph:'1/16'},{k:'lureMax',l:'Lure max (oz)',ph:'5/16'},
+  {k:'reel',l:'Reel',ph:'Brand and model'},{k:'reelType',l:'Reel type',t:'select',opts:['','Spinning','Baitcasting','Spincast','Fly','Trolling']},
+  {k:'gear',l:'Gear ratio',ph:'6.2:1'},
+  {h:'Main line'},{k:'mainType',l:'Type',t:'select',opts:LINE},{k:'mainLb',l:'Test (lb)',t:'number'},{k:'mainDate',l:'Installed',t:'date',d:today()},
+  {h:'Backer'},{k:'backerOn',l:'Has backer',t:'check'},{k:'backerType',l:'Type',t:'select',opts:LINE,when:'backerOn'},{k:'backerLb',l:'Test (lb)',t:'number',when:'backerOn'},{k:'backerDate',l:'Installed',t:'date',when:'backerOn',d:today()},
+  {h:'Leader'},{k:'leaderOn',l:'Has leader',t:'check'},{k:'leaderType',l:'Type',t:'select',opts:LINE,d:'Fluorocarbon',when:'leaderOn'},{k:'leaderLb',l:'Test (lb)',t:'number',when:'leaderOn'},
+  {h:'Notes'},{k:'notes',l:'Notes',t:'area'}];
+const editRod=r=>openForm(r?'Edit combo':'New rod & reel combo',ROD_F(),r,v=>{v.id=v.id||uid8();v.history=v.history||[];put('rods',v);if(!r)selRod=v.id},r&&(()=>{selRod=null;drop('rods',r.id)}));
+const lureRange=r=>r.lureMin||r.lureMax?(r.lureMin||'?')+' – '+(r.lureMax||'?')+' oz':'';
+const MY_RODS=[['Kestrel Spinning (FL)',"5'8\"",'Spinning','','1/64','1/8'],['Kestrel Spinning (UL)',"6'8\"",'Spinning','Ultralight','1/16','5/16'],['Kestrel Casting (L)',"6'9\"",'Baitcasting','Light','1/10','5/8'],
+  ['Zephyr Spinning (FL)',"5'2\"",'Spinning','','1/64','1/10'],['Zephyr Casting (FL)',"5'9\"",'Baitcasting','','1/64','1/8'],['Blaze Spinning (ML)',"6'2\"",'Spinning','Medium light','1/8','3/8'],
+  ['Blaze Spinning (M)',"6'10\"",'Spinning','Medium','1/4','5/8'],['Blaze Casting (MH)',"6'10\"",'Baitcasting','Medium heavy','1/2','1'],['Blaze Casting (H)',"7'4\"",'Baitcasting','Heavy','5/8','1 1/2']];
+function loadMine(){MY_RODS.forEach(([name,length,reelType,power,lureMin,lureMax])=>{if(!S.rods.some(r=>r.name===name))put('rods',{id:uid8(),name,rod:name.replace(/\s*\(.*\)/,''),length,reelType,power,lureMin,lureMax,mainType:'',mainLb:'',mainDate:'',backerOn:false,leaderOn:false,history:[]})})}
+const lbTxt=(lb,t)=>(lb!==''&&lb!=null?lb+' lb ':'')+(t||'');
+function lineTag(d){const n=ageDays(d);return n==null?'':'<span class="tag'+(n>365?' old':'')+'">'+esc(ageTxt(n))+'</span>'}
+function rodsView(){
+  const r=S.rods.find(x=>x.id===selRod);if(r)return rodDetail(r);
+  const list=[...S.rods].sort((a,b)=>a.name.localeCompare(b.name));
+  return '<div class="bar"><h2>Rods &amp; reels</h2><button class="btn" data-a="newRod">Add combo</button></div>'+
+  (list.length?'<div class="grid">'+list.map(r=>'<button class="card" data-rod="'+esc(r.id)+'"><b>'+esc(r.name)+'</b><span class="mute">'+esc([r.length,r.reelType,lureRange(r),r.reel].filter(Boolean).join(' · ')||'No rod or reel details yet')+'</span><span>'+esc(r.mainLb!==''&&r.mainLb!=null?lbTxt(r.mainLb,r.mainType):'No line logged')+(r.leaderOn?' <span class="mute">to '+esc(lbTxt(r.leaderLb,r.leaderType))+' leader</span>':'')+'</span><span class="small mute">Line on '+esc(ageTxt(ageDays(r.mainDate))||'—')+'</span></button>').join('')+'</div>'
+  :'<div class="empty">No combos yet. Load your 9 Kestrel, Zephyr and Blaze rods, or add one by hand, then log the line on each.<br><button class="btn" data-a="loadMine">Load my 9 rods</button> <button class="sm" data-a="newRod">Add combo</button></div>');
+}
+function rodDetail(r){
+  const caught=S.catches.filter(c=>c.rodId===r.id).length;
+  const spec=[['Rod',r.rod],['Length',r.length],['Power',r.power],['Action',r.action],['Lure rating',lureRange(r)],['Reel',r.reel],['Reel type',r.reelType],['Gear ratio',r.gear]].filter(x=>x[1]);
+  const hist=(r.history||[]).slice().reverse();
+  return '<div class="bar"><button class="sm" data-a="back">← All combos</button><span style="flex:1"></span><button class="sm" data-a="editRod">Edit specs</button><button class="btn" data-a="respool">Respool main line</button></div>'+
+  '<div class="panel"><h2>'+esc(r.name)+'</h2><p class="mute small" style="margin:0 0 6px">'+caught+' catch'+(caught===1?'':'es')+' logged on this combo</p>'+
+  (spec.length?'<dl>'+spec.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>':'<p class="mute">No rod or reel specs yet. Use Edit specs to add them.</p>')+
+  '<h3>Line setup</h3><div class="lines">'+
+  (r.backerOn?'<div class="line"><div class="k">Backer '+lineTag(r.backerDate)+'</div><div class="big">'+esc(lbTxt(r.backerLb,''))+'</div><div>'+esc(r.backerType||'')+'</div><div class="small mute">Installed '+esc(fmtD(r.backerDate))+'</div></div>':'')+
+  '<div class="line"><div class="k">Main line '+lineTag(r.mainDate)+'</div><div class="big">'+esc(lbTxt(r.mainLb,'')||'—')+'</div><div>'+esc(r.mainType||'')+'</div><div class="small mute">Installed '+esc(fmtD(r.mainDate))+'</div></div>'+
+  (r.leaderOn?'<div class="line"><div class="k">Leader</div><div class="big">'+esc(lbTxt(r.leaderLb,'')||'—')+'</div><div>'+esc(r.leaderType||'')+'</div></div>':'')+
+  '</div>'+(!r.backerOn&&!r.leaderOn?'<p class="small mute">No backer or leader. Turn them on under Edit specs.</p>':'')+
+  (r.notes?'<h3>Notes</h3><p style="white-space:pre-wrap;margin:0">'+esc(r.notes)+'</p>':'')+
+  '<h3>Line history</h3>'+(hist.length?'<table class="stack"><thead><tr><th>Line</th><th>Installed</th><th>Replaced</th><th class="num">Lasted</th></tr></thead><tbody>'+hist.map(h=>'<tr><td>'+esc(lbTxt(h.lb,h.type))+'</td><td>'+esc(fmtD(h.date))+'</td><td>'+esc(fmtD(h.removed))+'</td><td class="num">'+esc(h.date&&h.removed?ageTxt(Math.round((parseD(h.removed)-parseD(h.date))/864e5)):'')+'</td></tr>').join('')+'</tbody></table>':'<p class="small mute">When you respool, the old main line is kept here.</p>')+'</div>';
+}
+function respool(r){
+  openForm('Respool '+r.name,[{k:'mainType',l:'New line type',t:'select',opts:LINE},{k:'mainLb',l:'Test (lb)',t:'number'},{k:'mainDate',l:'Installed',t:'date'}],
+    {mainType:r.mainType||'Braid',mainLb:r.mainLb,mainDate:today()},
+    v=>{const old={type:r.mainType,lb:r.mainLb,date:r.mainDate,removed:v.mainDate};
+      put('rods',{...r,...v,history:[...(r.history||[]),...(r.mainType||r.mainLb?[old]:[])]})});
+}
+
+// ---------- tackle ----------
+const LURE_F=[{k:'name',l:'Name',req:true,ph:'e.g. 3/8 oz green pumpkin jig'},{k:'brand',l:'Brand'},{k:'kind',l:'Type',t:'select',opts:LURE},
+  {k:'color',l:'Colour'},{k:'weight',l:'Weight / size',ph:'3/8 oz, 2.5 in'},{k:'qty',l:'How many',t:'number',step:1,d:1},{k:'notes',l:'Notes',t:'area'}];
+const editLure=l=>openForm(l?'Edit lure':'Add to tackle box',LURE_F,l,v=>{v.id=v.id||uid8();put('lures',v)},l&&(()=>drop('lures',l.id)));
+const lureName=id=>{const l=S.lures.find(x=>x.id===id);return l?l.name:''};
+function tackleView(){
+  const by={};S.lures.forEach(l=>(by[l.kind||'Other']=by[l.kind||'Other']||[]).push(l));
+  const n=S.lures.reduce((a,l)=>a+(+l.qty||1),0);
+  return '<div class="bar"><h2>Tackle box</h2><span class="mute">'+n+' lure'+(n===1?'':'s')+'</span><button class="btn" data-a="newLure">Add lure</button></div>'+
+  (S.lures.length?Object.keys(by).sort().map(k=>'<h3>'+esc(k)+'</h3><div class="grid">'+by[k].sort((a,b)=>a.name.localeCompare(b.name)).map(l=>{const c=S.catches.filter(x=>x.lureId===l.id).length;
+    return '<button class="card" data-lure="'+esc(l.id)+'"><b>'+esc(l.name)+'</b><span class="mute">'+esc([l.brand,l.color,l.weight].filter(Boolean).join(' · '))+'</span><span class="small">'+(l.qty>1?'×'+esc(l.qty)+' · ':'')+(c?'<span class="tag">'+c+' fish</span>':'<span class="mute">No fish yet</span>')+'</span></button>'}).join('')+'</div>').join('')
+  :'<div class="empty">Your tackle box is empty. Add lures here so you can tag catches with what they hit.<br><button class="btn" data-a="newLure">Add lure</button></div>');
+}
+
+// ---------- catches ----------
+function areasFor(){const s=new Set();S.waters.forEach(w=>(w.areas||'').split('\n').forEach(a=>a.trim()&&s.add(a.trim())));S.catches.forEach(c=>c.area&&s.add(c.area));return [...s].sort()}
+const CATCH_F=()=>[{k:'species',l:'Species',req:true,list:[...new Set(['Largemouth bass','Smallmouth bass','Spotted bass','Walleye','Northern pike','Muskellunge','Crappie','Bluegill','Yellow perch','Channel catfish','Rainbow trout','Brown trout','Striped bass',...S.catches.map(c=>c.species)])]},
+  {k:'date',l:'Date',t:'date',d:today()},{k:'time',l:'Time',t:'time',d:nowTime()},
+  {k:'weight',l:'Weight (lb)',t:'number',step:'0.01'},{k:'length',l:'Length (in)',t:'number',step:'0.25'},
+  {k:'lureId',l:'Lure',t:'select',opts:[['','— none —'],...S.lures.map(l=>[l.id,l.name])]},
+  {k:'rodId',l:'Rod & reel',t:'select',opts:[['','— none —'],...S.rods.map(r=>[r.id,r.name])]},
+  {k:'waterId',l:'Body of water',t:'select',opts:[['','— none —'],...S.waters.map(w=>[w.id,w.name])],d:tab==='regs'&&selWater||''},
+  {k:'pin',l:'Spot on the map',t:'map',water:'waterId'},
+  {k:'area',l:'Part of the lake',list:areasFor(),ph:'e.g. North point, weed edge'},
+  {k:'released',l:'Released',t:'check',d:true},{k:'notes',l:'Notes',t:'area',ph:'Depth, weather, water temp…'}];
+const editCatch=(c,pre)=>openForm(c?'Edit catch':'Log a catch',CATCH_F(),c||pre,v=>{v.id=v.id||uid8();v.at=v.at||Date.now();put('catches',v)},c&&(()=>drop('catches',c.id)));
+const wName=id=>{const w=S.waters.find(x=>x.id===id);return w?w.name:''};
+function catchesView(){
+  const sp=[...new Set(S.catches.map(c=>c.species))].sort();
+  const list=S.catches.filter(c=>(!fSpecies||c.species===fSpecies)&&(!fWater||c.waterId===fWater)).sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')));
+  const big=list.filter(c=>c.weight!==''&&c.weight!=null).sort((a,b)=>b.weight-a.weight)[0];
+  const lc={};list.forEach(c=>c.lureId&&lureName(c.lureId)&&(lc[c.lureId]=(lc[c.lureId]||0)+1));const top=Object.entries(lc).sort((a,b)=>b[1]-a[1])[0];
+  const opt=(arr,cur,all)=>'<option value="">'+all+'</option>'+arr.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>').join('');
+  return '<div class="bar"><h2>Fish tracker</h2><button class="btn" data-a="newCatch">Log a catch</button></div>'+
+  (S.catches.length?'<div class="stats"><div class="stat"><div class="mute small">Fish logged</div><div class="n">'+list.length+'</div></div>'+
+    '<div class="stat"><div class="mute small">Biggest</div><div class="n">'+(big?esc(big.weight)+' lb':'—')+'</div><div class="small mute">'+(big?esc(big.species):'')+'</div></div>'+
+    '<div class="stat"><div class="mute small">Species</div><div class="n">'+new Set(list.map(c=>c.species)).size+'</div></div>'+
+    '<div class="stat"><div class="mute small">Top lure</div><div class="n" style="font-size:20px">'+(top?esc(lureName(top[0])):'—')+'</div><div class="small mute">'+(top?top[1]+' fish':'')+'</div></div></div>'+
+    '<div class="bar"><select class="f" id="fs" aria-label="Filter by species">'+opt(sp.map(s=>[s,s]),fSpecies,'All species')+'</select><select class="f" id="fw" aria-label="Filter by water">'+opt(S.waters.map(w=>[w.id,w.name]),fWater,'All waters')+'</select></div>'+
+    '<div class="panel" style="padding:4px 12px"><table class="stack"><thead><tr><th>Date</th><th>Species</th><th class="num">Weight</th><th class="num">Length</th><th>Lure</th><th>Where</th></tr></thead><tbody>'+
+    list.map(c=>'<tr data-catch="'+esc(c.id)+'"><td>'+esc(fmtD(c.date))+'</td><td>'+esc(c.species)+(c.released===false?' <span class="small mute">kept</span>':'')+'</td><td class="num">'+(c.weight!==''&&c.weight!=null?esc(c.weight)+' lb':'')+'</td><td class="num">'+(c.length!==''&&c.length!=null?esc(c.length)+' in':'')+'</td><td>'+esc(lureName(c.lureId))+'</td><td>'+esc([wName(c.waterId),c.area].filter(Boolean).join(' · '))+(hasPin(c)?' <span class="small mute">· pinned</span>':'')+'</td></tr>').join('')+
+    '</tbody></table>'+(list.length?'':'<p class="mute">No catches match these filters.</p>')+'</div>'
+  :'<div class="empty">No fish logged yet. Log species, weight and length, tag the lure, and pin the spot with your phone’s GPS.<br><button class="btn" data-a="newCatch">Log a catch</button></div>');
+}
+
+// ---------- lakes & regulations ----------
+const WATER_F=[{k:'name',l:'Body of water',req:true,ph:'e.g. Lake Minnetonka'},{k:'region',l:'State / province',ph:'e.g. Minnesota'},
+  {k:'url',l:'Official regs link',t:'url',ph:'https://…'},{k:'checked',l:'Rules checked on',t:'date',d:today()},
+  {k:'rules',l:'Key rules',t:'area',ph:'One per line, e.g.\nBass: 6 daily, 14 in minimum\nWalleye: closed Mar 1 – May 10'},
+  {k:'areas',l:'Parts of the lake',t:'area',ph:'One per line, e.g.\nNorth bay\nSunken island\nDam riprap'},{k:'notes',l:'Notes',t:'area',ph:'Launch, fees, special rules…'}];
+const editWater=w=>openForm(w?'Edit body of water':'Add a body of water',WATER_F,w,v=>{v.id=v.id||uid8();if(v.url&&!/^https:\/\//i.test(v.url))v.url='https://'+v.url.replace(/^\w+:\/\//,'');const s=put('waters',v);selWater=s.id;if(typeof s.lat!=='number')geocode(s)},w&&(()=>{selWater=null;drop('waters',w.id)}));
+function regsView(){
+  const ws=[...S.waters].sort((a,b)=>a.name.localeCompare(b.name));
+  if(!ws.length)return '<div class="bar"><h2>Lakes &amp; regulations</h2></div><div class="empty">Add the lakes and rivers you fish. Each one gets a live satellite map for pinning catches, plus its official regulations link and the rules you need on the water.<br><button class="btn" data-a="newWater">Add a body of water</button></div>';
+  const w=ws.find(x=>x.id===selWater)||ws[0];selWater=w.id;
+  const rules=(w.rules||'').split('\n').map(s=>s.trim()).filter(Boolean),areas=(w.areas||'').split('\n').map(s=>s.trim()).filter(Boolean);
+  const cs=S.catches.filter(c=>c.waterId===w.id),n=ageDays(w.checked),ok=w.url&&/^https:\/\//i.test(w.url),pinned=cs.filter(hasPin).length;
+  const gq=typeof w.lat==='number'?w.lat+','+w.lng:[w.name,w.region].filter(Boolean).join(', ');
+  return '<div class="bar"><h2>Lakes &amp; regulations</h2><button class="btn" data-a="newWater">Add a body of water</button></div><div class="split"><div class="wl">'+
+  ws.map(x=>'<button data-water="'+esc(x.id)+'" class="'+(x.id===w.id?'on':'')+'">'+esc(x.name)+(x.region?'<br><span class="small" style="opacity:.75">'+esc(x.region)+'</span>':'')+'</button>').join('')+
+  '</div><div class="panel"><div class="bar" style="margin-bottom:4px"><h2>'+esc(w.name)+'</h2><button class="sm" data-a="editWater">Edit</button></div>'+
+  '<p class="mute" style="margin:0 0 6px">'+esc(w.region||'')+(w.checked?(w.region?' · ':'')+'Rules checked '+esc(fmtD(w.checked))+(n>180?' <span class="tag old">recheck</span>':''):'')+'</p>'+
+  '<div class="bar" style="margin:6px 0 0"><button class="btn" data-a="logHere">Log a catch here</button><button class="sm" data-a="meOnMap">Show me</button><button class="sm" data-a="saveView">Save this view</button><button class="sm" data-a="findLake">Find on map</button><a class="sm" href="https://www.google.com/maps/search/?api=1&amp;query='+esc(encodeURIComponent(gq))+'" target="_blank" rel="noopener">Google Maps ↗</a></div>'+
+  '<div id="lakemap" class="lmap"></div><p class="small mute" style="margin:0 0 6px" id="mapmsg">'+pinned+' pinned catch'+(pinned===1?'':'es')+'. Tap a pin to open it, or tap the water to log a catch there. Use the layers button to switch satellite and map.</p>'+
+  '<h3>Regulations</h3>'+(ok?'<a class="btn" href="'+esc(w.url)+'" target="_blank" rel="noopener">Open official regulations ↗</a>':'<p class="mute">No official link saved. Add your state agency’s page with Edit.</p>')+
+  '<h3>Key rules</h3>'+(rules.length?'<ul class="rules">'+rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul><p class="small mute">Your notes. The official page always wins.</p>':'<p class="mute">No rules noted yet.</p>')+
+  '<h3>Parts of the lake</h3>'+(areas.length?'<div class="chips">'+areas.map(a=>{const k=cs.filter(c=>c.area===a).length;return '<span class="chip">'+esc(a)+(k?' · '+k+' fish':'')+'</span>'}).join('')+'</div>':'<p class="mute">None yet. These show up as choices when you log a catch.</p>')+
+  (w.notes?'<h3>Notes</h3><p style="white-space:pre-wrap;margin:0">'+esc(w.notes)+'</p>':'')+
+  '<h3>Catches here</h3><p style="margin:0">'+cs.length+' fish logged'+(cs.length?' · <a href="#catches" class="link" data-a="filterWater">see them</a>':'')+'</p></div></div>';
+}
+function regsMap(){
+  const el=$('lakemap'),w=S.waters.find(x=>x.id===selWater);if(!el||!w)return;
+  if(!HASL()){el.outerHTML='<p class="mute">The map needs an internet connection.</p>';return}
+  const keep=mapState.id===w.id&&mapState.c,has=typeof w.lat==='number';
+  lakeMap=mkMap(el,keep?mapState.c:has?[w.lat,w.lng]:US,keep?mapState.z:has?(w.zoom||14):4);
+  S.catches.filter(c=>c.waterId===w.id&&hasPin(c)).forEach(c=>L.circleMarker([c.lat,c.lng],PIN).addTo(lakeMap)
+    .bindTooltip(esc(c.species+(c.weight!==''&&c.weight!=null?', '+c.weight+' lb':'')+' · '+fmtD(c.date)))
+    .on('click',()=>editCatch(c)));
+  lakeMap.on('click',e=>editCatch(null,{waterId:w.id,lat:fix(e.latlng.lat),lng:fix(e.latlng.lng)}));
+  lakeMap.on('moveend',()=>{mapState={id:w.id,c:lakeMap.getCenter(),z:lakeMap.getZoom()}});
+}
+
+// ---------- sync settings ----------
+function syncView(){
+  const c=connected();
+  return '<div class="bar"><h2>Sync with GitHub</h2>'+(c?'<button class="btn" data-a="syncNow">Sync now</button>':'')+'</div>'+
+  '<div class="panel"><p style="margin:0 0 6px">'+(c?'<span class="ok">Connected</span> to <b>'+esc(cfg.owner+'/'+cfg.repo)+'</b>. Your log is saved in <code>'+esc(cfg.path||'fishing-tracker.json')+'</code> and syncs between every device you connect.':'Not connected. Your log is only saved on this device.')+'</p>'+
+  '<div class="bar" style="margin:10px 0 0"><button class="'+(c?'sm':'btn')+'" data-a="ghSetup">'+(c?'Change connection':'Connect to GitHub')+'</button>'+(c?'<button class="sm del" data-a="ghOff">Disconnect this device</button>':'')+'<span class="small mute" id="ghmsg"></span></div>'+
+  '<h3>Set up (once per device)</h3><ol class="steps">'+
+  '<li>On GitHub, create a <b>private</b> repository for your data, for example <code>fishing-data</code>. Keep it private: it holds your spots.</li>'+
+  '<li>Create a token at <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>: a <b>fine-grained</b> token, <b>Only select repositories</b> → your data repository, and under Repository permissions set <b>Contents</b> to <b>Read and write</b>.</li>'+
+  '<li>Tap <b>Connect to GitHub</b> above and paste your GitHub username, the repository name and the token. Do the same on your phone and PC.</li></ol>'+
+  '<p class="small mute">The token is stored only in this browser on this device and is sent only to api.github.com. Anyone with the token can change that one repository, so don’t share it.</p>'+
+  '<h3>Backup</h3><div class="bar"><button class="sm" data-a="export">Export my data</button><button class="sm" data-a="import">Import a backup</button></div>'+
+  '<p class="small mute" style="margin:0">'+S.rods.length+' combos · '+S.lures.length+' lures · '+S.catches.length+' catches · '+S.waters.length+' waters on this device.</p></div>';
+}
+function ghSetup(){
+  openForm('Connect to GitHub',[{k:'owner',l:'GitHub username',req:true,ph:'your-username'},{k:'repo',l:'Data repository',req:true,ph:'fishing-data'},{k:'token',l:'Access token',t:'password',req:true,ph:'github_pat_…'},{k:'path',l:'File name',d:'fishing-tracker.json'}],
+    {owner:cfg.owner,repo:cfg.repo,token:cfg.token,path:cfg.path},
+    async v=>{cfg={owner:v.owner.replace(/^@/,''),repo:v.repo.replace(/^.*\//,''),token:v.token,path:v.path||'fishing-tracker.json'};ls.set('ft-github',JSON.stringify(cfg));render();
+      const msg=t=>{const m=$('ghmsg');if(m)m.innerHTML=t};msg('Checking…');
+      try{const r=await gh('');if(!r.ok){msg('<span class="bad">'+esc(ghErr(r.status))+'</span>');setSync(ghErr(r.status),true);return}
+        const j=await r.json();msg(j.private?'<span class="ok">Connected. Syncing your log…</span>':'<span class="bad">Warning: this repository is public, so anyone could see your log and fishing spots. Make it private in its GitHub settings.</span>');
+        sync()}catch(e){msg('<span class="bad">Could not reach GitHub. Check your connection.</span>')}});
+}
+function exportData(){const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='fishing-tracker-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('importfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=norm(JSON.parse(await f.text()));S=merge(S,d);persist();render();queueSync();setSync('Imported '+(d.rods.length+d.lures.length+d.catches.length+d.waters.length)+' entries')}catch(err){setSync('That file isn’t a Fishing Tracker backup.',true)}};
+
+// ---------- render + events ----------
+function render(){
+  if(lakeMap){lakeMap.remove();lakeMap=null}
+  document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===tab));
+  $('view').innerHTML=tab==='rods'?rodsView():tab==='tackle'?tackleView():tab==='catches'?catchesView():tab==='sync'?syncView():regsView();
+  if(tab==='regs')regsMap();
+}
+const route=()=>{const h=location.hash.slice(1);tab=['rods','tackle','catches','regs','sync'].includes(h)?h:'rods';render()};
+window.addEventListener('hashchange',route);
+$('view').addEventListener('click',e=>{
+  if(e.target.closest('.leaflet-container'))return;
+  const t=e.target.closest('[data-a],[data-rod],[data-lure],[data-catch],[data-water]');if(!t)return;
+  const d=t.dataset,r=S.rods.find(x=>x.id===selRod),w=S.waters.find(x=>x.id===selWater);
+  if(d.rod){selRod=d.rod;render();scrollTo(0,0)}
+  else if(d.lure)editLure(S.lures.find(x=>x.id===d.lure));
+  else if(d.catch)editCatch(S.catches.find(x=>x.id===d.catch));
+  else if(d.water){selWater=d.water;mapState={};render()}
+  else switch(d.a){
+    case 'newRod':editRod();break;case 'loadMine':loadMine();break;case 'back':selRod=null;render();break;
+    case 'editRod':editRod(r);break;case 'respool':respool(r);break;
+    case 'newLure':editLure();break;case 'newCatch':editCatch();break;
+    case 'newWater':editWater();break;case 'editWater':editWater(w);break;
+    case 'filterWater':fWater=selWater;fSpecies='';break;
+    case 'logHere':editCatch(null,{waterId:selWater});break;
+    case 'findLake':geocode(w);break;
+    case 'saveView':if(lakeMap){const c=lakeMap.getCenter();put('waters',{...w,lat:fix(c.lat),lng:fix(c.lng),zoom:lakeMap.getZoom()});$('mapmsg')&&($('mapmsg').textContent='Saved. The map opens here for '+w.name+'.')}break;
+    case 'meOnMap':locate((la,ln,acc)=>{if(!lakeMap)return;lakeMap.setView([la,ln],Math.max(lakeMap.getZoom(),16));L.circle([la,ln],{radius:Math.max(acc,8),color:'#2b7bff',weight:2,fillOpacity:.15}).addTo(lakeMap)},t2=>{const m=$('mapmsg');if(m&&t2)m.textContent=t2});break;
+    case 'syncNow':sync();break;case 'ghSetup':ghSetup();break;
+    case 'ghOff':cfg={};ls.set('ft-github','{}');render();setSync('Saved on this device');break;
+    case 'export':exportData();break;case 'import':$('importfile').click();break;
+  }
+});
+$('view').addEventListener('change',e=>{if(e.target.id==='fs'){fSpecies=e.target.value;render()}if(e.target.id==='fw'){fWater=e.target.value;render()}});
+route();
+if(connected())sync();
+}
+</script>
+</body></html>
